@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'com.lyaomisu.notas'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.lyaomisu.notas"
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName "0.1"
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    // APKs separados por arquitectura (opcional): compila con
+    //   gradle assembleDebug -PabiSplit
+    // y obtienes app-armeabi-v7a-debug.apk (32 bits) y
+    // app-arm64-v8a-debug.apk (64 bits). Sin la propiedad, la
+    // compilation genera un solo APK universal. Nota: la app no
+    // tiene libs nativas (100% Java), asi que ambos APKs son
+    // funcionalmente identicos; la separacion es solo de nombre.
+    if (project.hasProperty('abiSplit')) {
+        splits {
+            abi {
+                enable true
+                reset()
+                include 'armeabi-v7a', 'arm64-v8a'
+                universalApk false
+            }
+        }
+    }
+}
+
+// Sin dependencias externas a proposito: app 100% nativa para ir ligera.

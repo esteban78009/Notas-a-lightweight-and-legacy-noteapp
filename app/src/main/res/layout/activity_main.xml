@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rootContainer"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/paper">
+
+    <!-- Papel: ocupa TODA la pantalla; las barras flotan encima -->
+    <com.lyaomisu.notas.ink.InkView
+        android:id="@+id/inkView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/paper" />
+
+    <!-- Barra superior flotante -->
+    <LinearLayout
+        android:id="@+id/topBar"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginEnd="12dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="14dp"
+        android:paddingEnd="4dp"
+        android:elevation="8dp"
+        android:background="@drawable/bg_rail">
+
+        <View
+            android:id="@+id/brandDot"
+            android:layout_width="9dp"
+            android:layout_height="9dp"
+            android:layout_marginEnd="10dp"
+            android:background="@drawable/bg_dot" />
+
+        <LinearLayout
+            android:id="@+id/titleArea"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="?android:attr/selectableItemBackground">
+
+            <TextView
+                android:id="@+id/noteTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="serif"
+                android:textSize="17sp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textColor="@color/on_surface"
+                android:text="@string/app_name" />
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginStart="4dp"
+                android:src="@drawable/ic_chevron"
+                android:contentDescription="@string/open_notes" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/pageChip"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:gravity="center"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:background="@drawable/bg_chip"
+            android:textSize="12sp"
+            android:textColor="@color/on_surface_soft"
+            android:maxLines="1" />
+
+        <ImageButton
+            android:id="@+id/btnMore"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_more"
+            android:contentDescription="@string/more_actions" />
+
+    </LinearLayout>
+
+    <!-- Barra inferior flotante: los botones los crea ToolbarController -->
+    <LinearLayout
+        android:id="@+id/toolDock"
+        android:layout_width="wrap_content"
+        android:layout_height="56dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="12dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:elevation="10dp"
+        android:background="@drawable/bg_rail" />
+
+</FrameLayout>

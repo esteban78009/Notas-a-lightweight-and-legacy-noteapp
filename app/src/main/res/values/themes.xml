@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tema de plataforma (sin AppCompat): mas ligera y rapida en APIs 23+.
+         El modo oscuro se aplica eligiendo el tema en codigo (AppSettings). -->
+    <style name="Theme.Notas" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+    </style>
+
+    <style name="Theme.Notas.Dark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/paper_dark</item>
+        <item name="android:colorBackground">@color/paper_dark</item>
+    </style>
+</resources>
