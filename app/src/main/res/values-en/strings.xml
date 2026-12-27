@@ -36,6 +36,10 @@
     <string name="new_note">New note</string>
     <string name="rename_note">Rename note</string>
     <string name="note_title_hint">Note name</string>
+    <string name="duplicate_note">Duplicate</string>
+    <string name="note_duplicated_title">%1$s (copy)</string>
+    <string name="search_notes">Search notes…</string>
+    <string name="notes_empty">No results</string>
     <string name="delete">Delete</string>
     <string name="cancel">Cancel</string>
     <string name="delete_note_confirm">Delete this note and its ink?</string>

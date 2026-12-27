@@ -78,6 +78,48 @@ public final class Notebook {
         return n;
     }
 
+    /**
+     * Duplica una nota con todo su contenido (tinta, textos, graficas e
+     * imagenes). NO cambia la nota actual. Las imagenes se copian a archivos
+     * con nombre nuevo, asi que borrar una de las notas no rompe a la otra.
+     * Devuelve la nota creada, o null si no encontro la original.
+     */
+    public Note duplicate(Context c, int sourceId, String title) {
+        Note src = null;
+        for (int i = 0; i < notes.size(); i++) {
+            if (notes.get(i).id == sourceId) { src = notes.get(i); break; }
+        }
+        if (src == null) return null;
+        Note n = new Note(nextId++, title);
+        n.canvas = src.canvas;
+        n.background = src.background;
+        notes.add(n);
+        // Tinta: las trazas son inmutables, asi que compartir referencias es
+        // seguro (editar crea Stroke nuevos, nunca muta los existentes).
+        n.strokes.loadAll(new java.util.ArrayList<>(src.strokes.asUnmodifiableList()));
+        // Textos: con ids nuevos (son inmutables).
+        for (int i = 0; i < src.texts.size(); i++) {
+            TextItem t = src.texts.get(i);
+            n.texts.add(new TextItem(Ids.next(), t.text, t.x, t.y,
+                    t.width, t.size, t.color, t.font, t.style));
+        }
+        // Graficas: copia profunda.
+        n.plots.addAll(FuncPlot.copyAll(src.plots));
+        // Imagenes: cada archivo se copia con nombre nuevo.
+        for (int i = 0; i < src.images.size(); i++) {
+            PageImage im = src.images.get(i);
+            String newName = Storage.copyImageFile(c, im.file, n.id);
+            if (newName != null) {
+                n.images.add(new PageImage(Ids.next(), newName,
+                        im.x, im.y, im.w, im.h));
+            }
+        }
+        // Persistir: indice (con la nueva nota) + contenido. currentId no se toca.
+        Storage.saveIndex(c, notes, currentId);
+        Storage.saveStrokes(c, n);
+        return n;
+    }
+
     /** Cambia el titulo de una nota; solo persiste el indice (rapido). */
     public void rename(Context c, int id, String title) {
         for (int i = 0; i < notes.size(); i++) {

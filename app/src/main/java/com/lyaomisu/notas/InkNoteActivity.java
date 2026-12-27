@@ -908,15 +908,50 @@ public class InkNoteActivity extends Activity
     private void showNotes() {
         syncPlotsToNote();
         notebook.saveCurrentAsync(this);
+        buildNotesList("");
+    }
 
+    /**
+     * Lista de notas con un campo de busqueda arriba. Al escribir filtra las
+     * filas en el sitio (sin reabrir el dialogo). El teclado NO aparece solo
+     * al abrir (STATE_HIDDEN); sale al tocar el campo.
+     */
+    private void buildNotesList(final String query) {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         final java.util.List<Note> notes = notebook.getNotes();
 
-        for (int i = 0; i < notes.size(); i++) {
-            final Note n = notes.get(i);
-            list.addView(noteRow(n, notes.size() > 1));
-        }
+        final EditText search = new EditText(this);
+        search.setHint(R.string.search_notes);
+        search.setSingleLine(true);
+        search.setInputType(InputType.TYPE_CLASS_TEXT);
+        search.setText(query);
+        search.setSelection(query.length());
+        search.setTextSize(15f);
+        search.setTextColor(UiKit.onSurface(dark));
+        search.setHintTextColor(UiKit.soft(dark));
+        search.setPadding(UiKit.dp(this, 14), UiKit.dp(this, 11),
+                UiKit.dp(this, 14), UiKit.dp(this, 11));
+        search.setBackground(UiKit.roundRect(UiKit.accentSoft(dark), UiKit.dp(this, 12)));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        slp.setMargins(UiKit.dp(this, 15), UiKit.dp(this, 8),
+                UiKit.dp(this, 15), UiKit.dp(this, 4));
+        list.addView(search, slp);
+
+        final LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        list.addView(rows);
+        fillNoteRows(rows, notes, query);
+
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                fillNoteRows(rows, notes, s.toString());
+            }
+        });
 
         // nueva nota (dialogo de un paso: formato + papel)
         LinearLayout add = UiKit.menuRow(this, R.drawable.ic_add_page,
@@ -942,8 +977,51 @@ public class InkNoteActivity extends Activity
                 .setView(sc)
                 .setNegativeButton(R.string.close, null)
                 .create();
-        styleDialog(notesDialog);
+        notesDialog.setOnShowListener(x -> {
+            Window w = notesDialog.getWindow();
+            if (w != null) {
+                w.setBackgroundDrawable(UiKit.roundRect(
+                        UiKit.surfaceSolid(dark), UiKit.dp(this, 22)));
+                UiKit.immersive(w);
+                w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
+                        | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+                android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+                w.setLayout((int) (dm.widthPixels * 0.86f),
+                        WindowManager.LayoutParams.WRAP_CONTENT);
+            }
+        });
         notesDialog.show();
+    }
+
+    /** Muestra en `rows` las notas cuyo titulo casa con `query` (sin acentos
+     *  ni mayusculas). Si no hay ninguna y hubo consulta, avisa. */
+    private void fillNoteRows(LinearLayout rows, java.util.List<Note> notes,
+                              String query) {
+        rows.removeAllViews();
+        String q = norm(query);
+        int shown = 0;
+        for (int i = 0; i < notes.size(); i++) {
+            Note n = notes.get(i);
+            if (!q.isEmpty() && !norm(n.title).contains(q)) continue;
+            rows.addView(noteRow(n, notes.size() > 1));
+            shown++;
+        }
+        if (shown == 0 && !q.isEmpty()) {
+            TextView empty = UiKit.text(this, getString(R.string.notes_empty),
+                    14f, UiKit.soft(dark), false);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(UiKit.dp(this, 18), UiKit.dp(this, 18),
+                    UiKit.dp(this, 18), UiKit.dp(this, 18));
+            rows.addView(empty);
+        }
+    }
+
+    /** Minusculas y sin tildes, para buscar ignorando acentos. */
+    private static String norm(String s) {
+        if (s == null) return "";
+        String n = java.text.Normalizer.normalize(s.toLowerCase(),
+                java.text.Normalizer.Form.NFD);
+        return n.replaceAll("\\p{M}", "");
     }
 
     /** Crear nota en un paso: formato arriba, papeles abajo; un toque crea. */
@@ -1067,6 +1145,20 @@ public class InkNoteActivity extends Activity
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         flp.setMarginEnd(UiKit.dp(this, 6));
         row.addView(fmt, flp);
+
+        ImageButton dup = UiKit.iconButton(this, R.drawable.ic_duplicate, 34);
+        UiKit.tint(dup, UiKit.soft(dark));
+        dup.setContentDescription(getString(R.string.duplicate_note));
+        dup.setOnClickListener(v -> {
+            if (notesDialog != null) {
+                notesDialog.dismiss();
+                notesDialog = null;
+            }
+            notebook.duplicate(this, n.id,
+                    getString(R.string.note_duplicated_title, n.title));
+            showNotes(); // reabrir la lista ya con la copia
+        });
+        row.addView(dup);
 
         ImageButton rename = UiKit.iconButton(this, R.drawable.ic_edit_text, 34);
         UiKit.tint(rename, UiKit.soft(dark));

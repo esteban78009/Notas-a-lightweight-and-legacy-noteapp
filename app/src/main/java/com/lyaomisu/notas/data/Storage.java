@@ -68,6 +68,39 @@ public final class Storage {
         return new File(imageDir(c), name);
     }
 
+    /**
+     * Copia el archivo de una imagen a un nombre nuevo (se usa al duplicar una
+     * nota): cada nota queda con sus propios archivos, asi borrar una no
+     * rompe a la otra. Devuelve el nombre nuevo, o null si fallo.
+     */
+    public static String copyImageFile(Context c, String oldName, int newNoteId) {
+        try {
+            File src = imageFile(c, oldName);
+            if (!src.exists()) return null;
+            String ext = "";
+            int dot = oldName.lastIndexOf('.');
+            if (dot >= 0) ext = oldName.substring(dot);
+            String newName = "img_" + newNoteId + "_" + Ids.next() + ext;
+            File dst = imageFile(c, newName);
+            FileInputStream in = new FileInputStream(src);
+            try {
+                FileOutputStream out = new FileOutputStream(dst);
+                try {
+                    byte[] buf = new byte[8192];
+                    int r;
+                    while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
+                } finally {
+                    out.close();
+                }
+            } finally {
+                in.close();
+            }
+            return newName;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private static String read(Context c, String name) {
         File f = new File(c.getFilesDir(), DIR + "/" + name);
         if (!f.exists()) return null;

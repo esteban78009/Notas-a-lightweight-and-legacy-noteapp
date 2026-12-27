@@ -36,6 +36,10 @@
     <string name="new_note">Nueva nota</string>
     <string name="rename_note">Renombrar nota</string>
     <string name="note_title_hint">Nombre de la nota</string>
+    <string name="duplicate_note">Duplicar</string>
+    <string name="note_duplicated_title">%1$s (copia)</string>
+    <string name="search_notes">Buscar notas…</string>
+    <string name="notes_empty">Sin resultados</string>
     <string name="delete">Eliminar</string>
     <string name="cancel">Cancelar</string>
     <string name="delete_note_confirm">¿Eliminar esta nota y su tinta?</string>
