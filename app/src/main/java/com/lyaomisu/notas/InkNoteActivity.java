@@ -2177,7 +2177,9 @@ public class InkNoteActivity extends Activity
                 return;
             }
             XojExporter.exportFree(this, inkView.getStrokes(),
+                    new java.util.ArrayList<>(note.images),
                     new java.util.ArrayList<>(note.texts),
+                    FuncPlot.copyAll(note.plots),
                     bounds,
                     getResources().getDisplayMetrics().density,
                     UiKit.paper(dark), this::onXojResult);
@@ -2185,7 +2187,9 @@ public class InkNoteActivity extends Activity
         }
         int[] range = inkView.contentPageRange();
         XojExporter.export(this, inkView.getStrokes(),
+                new java.util.ArrayList<>(note.images),
                 new java.util.ArrayList<>(note.texts),
+                FuncPlot.copyAll(note.plots),
                 Math.round(inkView.getCanvasPageWidth()), inkView.getHeight(),
                 range[0], range[1],
                 getResources().getDisplayMetrics().density,
