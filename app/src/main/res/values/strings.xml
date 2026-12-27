@@ -50,6 +50,13 @@
     <string name="restore">Restaurar</string>
     <string name="empty_trash">Vaciar papelera</string>
     <string name="empty_trash_confirm">¿Eliminar definitivamente todas las notas de la papelera?</string>
+    <string name="backup">Copia de seguridad</string>
+    <string name="restore_backup">Restaurar copia</string>
+    <string name="backup_done">Copia de seguridad creada</string>
+    <string name="backup_error">No se pudo crear la copia</string>
+    <string name="restore_done">Notas restauradas</string>
+    <string name="restore_error">No se pudo restaurar la copia</string>
+    <string name="restore_confirm">Se reemplazarán tus notas actuales con las de la copia. Se conservará una copia de seguridad de las actuales por si acaso.</string>
     <string name="color">Color</string>
     <string name="tex_pen">Pluma</string>
     <string name="tex_pencil">Lápiz</string>

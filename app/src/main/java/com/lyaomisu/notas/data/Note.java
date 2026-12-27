@@ -23,6 +23,8 @@ public final class Note {
     public int background = 0;
     /** CANVAS_LANDSCAPE / CANVAS_PORTRAIT / CANVAS_FREE */
     public int canvas = CANVAS_LANDSCAPE;
+    /** Milisegundos de la ultima vez que se abrio (para ordenar "recientes"). */
+    public long lastOpened;
     public final StrokeList strokes = new StrokeList();
     public final List<PageImage> images = new ArrayList<>();
     public final List<TextItem> texts = new ArrayList<>();

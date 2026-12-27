@@ -50,6 +50,13 @@
     <string name="restore">Restore</string>
     <string name="empty_trash">Empty trash</string>
     <string name="empty_trash_confirm">Permanently delete all notes in the trash?</string>
+    <string name="backup">Backup</string>
+    <string name="restore_backup">Restore backup</string>
+    <string name="backup_done">Backup created</string>
+    <string name="backup_error">Could not create backup</string>
+    <string name="restore_done">Notes restored</string>
+    <string name="restore_error">Could not restore backup</string>
+    <string name="restore_confirm">Your current notes will be replaced with the ones from the backup. A safety copy of the current ones will be kept just in case.</string>
     <string name="color">Color</string>
     <string name="tex_pen">Fountain pen</string>
     <string name="tex_pencil">Pencil</string>

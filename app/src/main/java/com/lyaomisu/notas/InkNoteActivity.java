@@ -86,6 +86,8 @@ public class InkNoteActivity extends Activity
     private ImageButton selEdit;
 
     private static final int REQ_IMAGE = 4101;
+    private static final int REQ_BACKUP = 4102;
+    private static final int REQ_RESTORE = 4103;
 
     /** Alternativa a Consumer (API 24+) para seguir soportando Android 6. */
     private interface Toggle { void onChanged(boolean value); }
@@ -485,9 +487,11 @@ public class InkNoteActivity extends Activity
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQ_IMAGE || resultCode != RESULT_OK
-                || data == null || data.getData() == null) return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         final Uri uri = data.getData();
+        if (requestCode == REQ_BACKUP) { doBackup(uri); return; }
+        if (requestCode == REQ_RESTORE) { confirmRestore(uri); return; }
+        if (requestCode != REQ_IMAGE) return;
         final int noteId = note != null ? note.id : -1;
         Toast.makeText(this, R.string.importing_image, Toast.LENGTH_SHORT).show();
         new Thread(() -> {
@@ -512,6 +516,168 @@ public class InkNoteActivity extends Activity
     private void scheduleSave() {
         saveHandler.removeCallbacks(saveTask);
         saveHandler.postDelayed(saveTask, 800);
+    }
+
+    // ---------------------------------------------------------------- copia de seguridad
+
+    /** Exporta todas las notas (contenido + imagenes + indices) a un .zip
+     *  elegido por el usuario (Storage Access Framework). Solo lectura: no
+     *  toca las notas. */
+    private void onBackup() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmm",
+                java.util.Locale.US).format(new java.util.Date());
+        intent.putExtra(Intent.EXTRA_TITLE, "notas-" + stamp + ".zip");
+        try {
+            startActivityForResult(intent, REQ_BACKUP);
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.backup_error, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void doBackup(final Uri uri) {
+        final Context app = getApplicationContext();
+        new Thread(() -> {
+            String err = null;
+            try {
+                java.io.File dir = new java.io.File(app.getFilesDir(), "notas");
+                java.io.OutputStream os = app.getContentResolver().openOutputStream(uri, "w");
+                java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(
+                        new java.io.BufferedOutputStream(os, 16384));
+                zipDir(zos, dir, "");
+                zos.finish();
+                zos.close();
+            } catch (Exception e) {
+                err = String.valueOf(e.getMessage());
+            }
+            final String result = err;
+            runOnUiThread(() -> Toast.makeText(this,
+                    result == null ? R.string.backup_done : R.string.backup_error,
+                    Toast.LENGTH_SHORT).show());
+        }).start();
+    }
+
+    /** Importa un .zip de copia: reemplaza las notas actuales. Pide
+     *  confirmacion y guarda una copia de seguridad de las actuales. */
+    private void onRestore() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        try {
+            startActivityForResult(intent, REQ_RESTORE);
+        } catch (Exception e) {
+            Toast.makeText(this, R.string.restore_error, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void confirmRestore(final Uri uri) {
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(R.string.restore_backup)
+                .setMessage(R.string.restore_confirm)
+                .setPositiveButton(R.string.restore, (d, w) -> doRestore(uri))
+                .setNegativeButton(R.string.cancel, null)
+                .create();
+        dlg.setOnShowListener(x -> UiKit.immersive(dlg.getWindow()));
+        dlg.show();
+    }
+
+    private void doRestore(final Uri uri) {
+        final Context app = getApplicationContext();
+        new Thread(() -> {
+            String err = null;
+            try {
+                java.io.File base = app.getFilesDir();
+                java.io.File notas = new java.io.File(base, "notas");
+                java.io.File tmp = new java.io.File(base, "notas_restore_tmp");
+                java.io.File pre = new java.io.File(base, "notas_pre_restore");
+                // 1) extrae a temporal y valida
+                if (tmp.exists()) deleteDir(tmp);
+                tmp.mkdirs();
+                java.io.InputStream in = app.getContentResolver().openInputStream(uri);
+                if (in == null) throw new IllegalStateException("no se pudo leer el archivo");
+                unzipDir(in, tmp);
+                in.close();
+                if (!new java.io.File(tmp, "notes.json").exists()) {
+                    throw new IllegalStateException("la copia no trae notes.json");
+                }
+                // 2) aparta lo actual (respaldo) y coloca la copia
+                if (pre.exists()) deleteDir(pre);
+                if (notas.exists() && !notas.renameTo(pre)) {
+                    throw new IllegalStateException("no se pudo respaldar lo actual");
+                }
+                if (!tmp.renameTo(notas)) {
+                    if (pre.exists()) pre.renameTo(notas); // rollback
+                    throw new IllegalStateException("no se pudo colocar la copia");
+                }
+            } catch (Exception e) {
+                err = String.valueOf(e.getMessage());
+            }
+            final String result = err;
+            runOnUiThread(() -> {
+                if (result == null) {
+                    Toast.makeText(this, R.string.restore_done, Toast.LENGTH_SHORT).show();
+                    recreate(); // recarga todo desde los archivos restaurados
+                } else {
+                    Toast.makeText(this, R.string.restore_error, Toast.LENGTH_SHORT).show();
+                }
+            });
+        }).start();
+    }
+
+    private static void zipDir(java.util.zip.ZipOutputStream zos, java.io.File dir,
+                               String prefix) throws Exception {
+        java.io.File[] files = dir.listFiles();
+        if (files == null) return;
+        for (java.io.File f : files) {
+            String name = prefix + f.getName();
+            if (f.isDirectory()) {
+                zipDir(zos, f, name + "/");
+            } else {
+                zos.putNextEntry(new java.util.zip.ZipEntry(name));
+                java.io.FileInputStream in = new java.io.FileInputStream(f);
+                byte[] buf = new byte[8192];
+                int r;
+                while ((r = in.read(buf)) > 0) zos.write(buf, 0, r);
+                in.close();
+                zos.closeEntry();
+            }
+        }
+    }
+
+    private static void unzipDir(java.io.InputStream in, java.io.File dest) throws Exception {
+        java.util.zip.ZipInputStream zis = new java.util.zip.ZipInputStream(in);
+        java.util.zip.ZipEntry e;
+        byte[] buf = new byte[8192];
+        String canon = dest.getCanonicalPath();
+        while ((e = zis.getNextEntry()) != null) {
+            java.io.File out = new java.io.File(dest, e.getName());
+            if (!out.getCanonicalPath().startsWith(canon)) { zis.closeEntry(); continue; }
+            if (e.isDirectory()) {
+                out.mkdirs();
+            } else {
+                java.io.File parent = out.getParentFile();
+                if (parent != null) parent.mkdirs();
+                java.io.FileOutputStream fos = new java.io.FileOutputStream(out);
+                int r;
+                while ((r = zis.read(buf)) > 0) fos.write(buf, 0, r);
+                fos.close();
+            }
+            zis.closeEntry();
+        }
+        zis.close();
+    }
+
+    private static void deleteDir(java.io.File dir) {
+        java.io.File[] files = dir.listFiles();
+        if (files != null) {
+            for (java.io.File f : files) {
+                if (f.isDirectory()) deleteDir(f);
+                else f.delete();
+            }
+        }
+        dir.delete();
     }
 
     // ---------------------------------------------------------------- ToolbarController.Actions
@@ -564,6 +730,10 @@ public class InkNoteActivity extends Activity
                 () -> onExportPdf());
         addMenuRow(card, R.drawable.ic_share, getString(R.string.action_xoj),
                 this::onExportXoj);
+        addMenuRow(card, R.drawable.ic_share, getString(R.string.backup),
+                this::onBackup);
+        addMenuRow(card, R.drawable.ic_undo, getString(R.string.restore_backup),
+                this::onRestore);
         addMenuRow(card, R.drawable.ic_background, getString(R.string.paper_style),
                 this::showBackgroundDialog);
         addMenuRow(card, R.drawable.ic_moon,
@@ -1027,9 +1197,13 @@ public class InkNoteActivity extends Activity
                               String query) {
         rows.removeAllViews();
         String q = norm(query);
+        // Orden "recientes": lo ultimo abierto primero (orden estable; las
+        // empates quedan en orden de creacion).
+        java.util.List<Note> sorted = new java.util.ArrayList<>(notes);
+        java.util.Collections.sort(sorted,
+                (a, b) -> Long.compare(b.lastOpened, a.lastOpened));
         int shown = 0;
-        for (int i = 0; i < notes.size(); i++) {
-            Note n = notes.get(i);
+        for (Note n : sorted) {
             if (!q.isEmpty() && !norm(n.title).contains(q)) continue;
             rows.addView(noteRow(n, notes.size() > 1));
             shown++;
@@ -2302,6 +2476,7 @@ public class InkNoteActivity extends Activity
     private void switchTo(Note target) {
         if (target == null) return;
         note = target;
+        target.lastOpened = System.currentTimeMillis(); // para orden "recientes"
         inkView.setCanvasMode(note.canvas);
         inkView.setStrokes(note.strokes);
         inkView.setItems(note.images, note.texts);

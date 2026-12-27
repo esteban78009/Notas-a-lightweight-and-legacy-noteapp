@@ -70,6 +70,7 @@ public final class Notebook {
                 Note n = new Note(o.getInt("id"), o.optString("t", "Nota"));
                 n.background = Math.max(0, o.optInt("bg", 0));
                 n.canvas = Math.max(0, Math.min(2, o.optInt("cf", 0)));
+                n.lastOpened = o.optLong("lo", 0);
                 notes.add(n);
                 nextId = Math.max(nextId, n.id + 1);
             }

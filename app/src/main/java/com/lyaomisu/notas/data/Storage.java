@@ -188,6 +188,7 @@ public final class Storage {
                 o.put("t", n.title);
                 o.put("bg", n.background);
                 o.put("cf", n.canvas);
+                o.put("lo", n.lastOpened);
                 arr.put(o);
             } catch (Exception ignored) {
             }
