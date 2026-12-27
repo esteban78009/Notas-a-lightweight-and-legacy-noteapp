@@ -355,6 +355,22 @@ public class InkNoteActivity extends Activity
         pushFuncEdit(before);
     }
 
+    /** Duplicar una gráfica desde el lazo (barra de selección): copia
+     *  desplazada del original, con su deshacer. */
+    @Override
+    public void onFuncPlotDuplicated(int plot) {
+        Object[] before = funcState();
+        if (plot >= 0 && plot < note.plots.size()) {
+            FuncPlot cp = note.plots.get(plot).copy();
+            cp.id = com.lyaomisu.notas.data.Ids.next();
+            float d = 34f; // mismo desplazamiento que tinta/texto/imagen
+            cp.plane[0] += d; cp.plane[1] += d; cp.plane[2] += d; cp.plane[3] += d;
+            note.plots.add(cp);
+        }
+        applyFuncs();
+        pushFuncEdit(before);
+    }
+
     /** Boton lateral del lapiz: ejecuta la accion elegida en Ajustes. */
     @Override
     public void onPenButtonAction(int action) {

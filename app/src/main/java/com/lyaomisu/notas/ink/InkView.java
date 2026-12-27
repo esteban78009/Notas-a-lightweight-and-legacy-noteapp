@@ -68,6 +68,8 @@ public class InkView extends View implements StrokeList.Listener, PenConfig.List
                                   float[] afterPlane, float[] afterRange);
         /** El usuario pidio borrar una gráfica con el lazo. */
         void onFuncPlotRemoved(int plot);
+        /** El usuario pidio duplicar una gráfica con el lazo (barra de selección). */
+        void onFuncPlotDuplicated(int plot);
         /** Se pulso el boton secundario del lapiz (accion configurable). */
         void onPenButtonAction(int action);
     }
@@ -3306,6 +3308,17 @@ public class InkView extends View implements StrokeList.Listener, PenConfig.List
 
     public void duplicateSelection() {
         if (!hasSelection) return;
+        // Si el lazo seleciono una gráfica: se duplica (la Activity la copia en
+        // note.plots con un desplazamiento). Igual que deleteSelection: la
+        // gráfica tiene prioridad sobre el resto del contenido selecionado.
+        if (selPlot >= 0 && selPlot < plots.size()) {
+            int pi = selPlot;
+            selPlot = -1;
+            clearSelectionInternal();
+            invalidate();
+            if (callback != null) callback.onFuncPlotDuplicated(pi);
+            return;
+        }
         float dx = 34f, dy = 34f;
         List<Stroke> ns = new ArrayList<>(strokes.asUnmodifiableList());
         ArrayList<Integer> copyStrokes = new ArrayList<>();
