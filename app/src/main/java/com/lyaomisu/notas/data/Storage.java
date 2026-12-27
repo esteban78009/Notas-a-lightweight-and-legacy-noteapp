@@ -101,6 +101,44 @@ public final class Storage {
         }
     }
 
+    /** Borra TODOS los archivos de una nota (contenido e imagenes) usando la
+     *  convencion de nombres. Lo usa la papelera al purgar (pasado el plazo). */
+    public static void deleteNoteFiles(Context c, int id) {
+        try {
+            new File(dir(c), "note_" + id + ".bin").delete();
+            new File(dir(c), "note_" + id + ".json").delete(); // legacy
+            File[] imgs = imageDir(c).listFiles();
+            if (imgs != null) {
+                String prefix = "img_" + id + "_";
+                for (File f : imgs) {
+                    if (f.getName().startsWith(prefix)) f.delete();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Guarda el indice de la papelera (trash.json). */
+    public static void saveTrash(Context c, JSONArray arr) {
+        JSONObject root = new JSONObject();
+        try {
+            root.put("trash", arr);
+        } catch (Exception ignored) {
+        }
+        write(c, "trash.json", root.toString());
+    }
+
+    /** Carga el indice de la papelera; null si no hay nada. */
+    public static JSONArray loadTrash(Context c) {
+        String s = read(c, "trash.json");
+        if (s == null) return null;
+        try {
+            return new JSONObject(s).optJSONArray("trash");
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private static String read(Context c, String name) {
         File f = new File(c.getFilesDir(), DIR + "/" + name);
         if (!f.exists()) return null;

@@ -975,6 +975,18 @@ public class InkNoteActivity extends Activity
         add.setPadding(UiKit.dp(this, 18), 0, UiKit.dp(this, 18), 0);
         list.addView(add);
 
+        // papelera: acceso a las notas borradas (se conservan 1 dia)
+        int trashCount = notebook.getTrash().size();
+        LinearLayout trashBtn = UiKit.menuRow(this, R.drawable.ic_delete,
+                getString(R.string.trash) + (trashCount > 0 ? " (" + trashCount + ")" : ""),
+                UiKit.onSurface(dark), UiKit.soft(dark));
+        trashBtn.setPadding(UiKit.dp(this, 18), 0, UiKit.dp(this, 18), 0);
+        list.addView(trashBtn);
+        trashBtn.setOnClickListener(v -> {
+            if (notesDialog != null) { notesDialog.dismiss(); notesDialog = null; }
+            showTrash();
+        });
+
         ScrollView sc = new ScrollView(this);
         sc.addView(list);
 
@@ -1208,13 +1220,93 @@ public class InkNoteActivity extends Activity
     private void confirmDelete(final Note n) {
         AlertDialog dlg = new AlertDialog.Builder(this)
                 .setTitle(R.string.delete_note)
-                .setMessage(getString(R.string.delete_note_confirm) + "\n" + n.title)
+                .setMessage(getString(R.string.delete_note_confirm) + "\n" + n.title
+                        + "\n\n" + getString(R.string.note_trashed_info))
                 .setPositiveButton(R.string.delete, (d, w) -> {
                     if (notesDialog != null) notesDialog.dismiss();
                     boolean wasCurrent = n.id == note.id;
                     notebook.remove(this, n.id);
                     if (wasCurrent) switchTo(notebook.getCurrent());
+                    Toast.makeText(this, R.string.note_trashed, Toast.LENGTH_SHORT).show();
                     showNotes();
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .create();
+        dlg.setOnShowListener(x -> UiKit.immersive(dlg.getWindow()));
+        dlg.show();
+    }
+
+    /** Papelera: notas borradas (se conservan 1 dia). Se pueden restaurar o
+     *  vaciar; pasadas 24 h se eliminan definitivamente (al cargar la app). */
+    private void showTrash() {
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        final java.util.List<Notebook.Trashed> trash = notebook.getTrash();
+        if (trash.isEmpty()) {
+            TextView empty = UiKit.text(this, getString(R.string.trash_empty),
+                    14f, UiKit.soft(dark), false);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(UiKit.dp(this, 18), UiKit.dp(this, 24),
+                    UiKit.dp(this, 18), UiKit.dp(this, 24));
+            list.addView(empty);
+        } else {
+            for (int i = 0; i < trash.size(); i++) {
+                list.addView(trashRow(trash.get(i)));
+            }
+            LinearLayout emptyAll = UiKit.menuRow(this, R.drawable.ic_delete,
+                    getString(R.string.empty_trash), UiKit.danger(dark), UiKit.danger(dark));
+            emptyAll.setPadding(UiKit.dp(this, 18), 0, UiKit.dp(this, 18), 0);
+            emptyAll.setOnClickListener(v -> confirmEmptyTrash());
+            list.addView(emptyAll);
+        }
+        ScrollView sc = new ScrollView(this);
+        sc.addView(list);
+        final AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(R.string.trash)
+                .setView(sc)
+                .setNegativeButton(R.string.close, null)
+                .create();
+        dlg.setOnShowListener(x -> {
+            Window w = dlg.getWindow();
+            if (w != null) {
+                w.setBackgroundDrawable(UiKit.roundRect(
+                        UiKit.surfaceSolid(dark), UiKit.dp(this, 22)));
+                UiKit.immersive(w);
+                android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+                w.setLayout((int) (dm.widthPixels * 0.86f),
+                        WindowManager.LayoutParams.WRAP_CONTENT);
+            }
+        });
+        dlg.show();
+    }
+
+    private View trashRow(final Notebook.Trashed t) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(UiKit.dp(this, 54));
+        row.setPadding(UiKit.dp(this, 18), 0, UiKit.dp(this, 10), 0);
+        TextView title = UiKit.text(this, t.title, 16f, UiKit.onSurface(dark), true);
+        row.addView(title, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        ImageButton restore = UiKit.iconButton(this, R.drawable.ic_undo, 34);
+        UiKit.tint(restore, UiKit.accent(dark));
+        restore.setContentDescription(getString(R.string.restore));
+        restore.setOnClickListener(v -> {
+            notebook.restore(this, t.id);
+            showTrash(); // refresca: la nota sale de la papelera
+        });
+        row.addView(restore);
+        return row;
+    }
+
+    private void confirmEmptyTrash() {
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(R.string.empty_trash)
+                .setMessage(R.string.empty_trash_confirm)
+                .setPositiveButton(R.string.delete, (d, w) -> {
+                    notebook.emptyTrash(this);
+                    showTrash(); // refresca (queda vacia)
                 })
                 .setNegativeButton(R.string.cancel, null)
                 .create();

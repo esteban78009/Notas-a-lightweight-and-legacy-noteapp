@@ -42,7 +42,14 @@
     <string name="notes_empty">No results</string>
     <string name="delete">Delete</string>
     <string name="cancel">Cancel</string>
-    <string name="delete_note_confirm">Delete this note and its ink?</string>
+    <string name="delete_note_confirm">Move this note to the trash?</string>
+    <string name="note_trashed_info">Kept for 1 day; then permanently deleted.</string>
+    <string name="note_trashed">Note in trash (1 day)</string>
+    <string name="trash">Trash</string>
+    <string name="trash_empty">The trash is empty</string>
+    <string name="restore">Restore</string>
+    <string name="empty_trash">Empty trash</string>
+    <string name="empty_trash_confirm">Permanently delete all notes in the trash?</string>
     <string name="color">Color</string>
     <string name="tex_pen">Fountain pen</string>
     <string name="tex_pencil">Pencil</string>

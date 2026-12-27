@@ -42,7 +42,14 @@
     <string name="notes_empty">Sin resultados</string>
     <string name="delete">Eliminar</string>
     <string name="cancel">Cancelar</string>
-    <string name="delete_note_confirm">¿Eliminar esta nota y su tinta?</string>
+    <string name="delete_note_confirm">¿Mover esta nota a la papelera?</string>
+    <string name="note_trashed_info">Se conserva 1 día; después se elimina definitivamente.</string>
+    <string name="note_trashed">Nota en la papelera (1 día)</string>
+    <string name="trash">Papelera</string>
+    <string name="trash_empty">La papelera está vacía</string>
+    <string name="restore">Restaurar</string>
+    <string name="empty_trash">Vaciar papelera</string>
+    <string name="empty_trash_confirm">¿Eliminar definitivamente todas las notas de la papelera?</string>
     <string name="color">Color</string>
     <string name="tex_pen">Pluma</string>
     <string name="tex_pencil">Lápiz</string>

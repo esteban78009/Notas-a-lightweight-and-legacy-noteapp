@@ -19,7 +19,27 @@ public final class Notebook {
     private int currentId = -1;
     private int nextId = 1;
 
+    /** Plazo de la papelera: una nota borrada se conserva 1 dia y luego se
+     *  elimina definitivamente (al cargar la app se podan las caducadas). */
+    public static final long TRASH_TTL_MS = 24L * 60 * 60 * 1000;
+
+    /** Una nota en la papelera (a la espera de restaurar o de purgar). */
+    public static final class Trashed {
+        public final int id;
+        public final String title;
+        public final int background;
+        public final int canvas;
+        public final long at; // millis al botarla
+        Trashed(int id, String title, int background, int canvas, long at) {
+            this.id = id; this.title = title; this.background = background;
+            this.canvas = canvas; this.at = at;
+        }
+    }
+
+    private final List<Trashed> trash = new ArrayList<>();
+
     public List<Note> getNotes() { return notes; }
+    public List<Trashed> getTrash() { return trash; }
 
     public Note getCurrent() {
         for (int i = 0; i < notes.size(); i++) {
@@ -31,6 +51,11 @@ public final class Notebook {
     /** Carga desde disco; si no hay nada, crea una nota inicial. */
     public void load(Context c) {
         notes.clear();
+        trash.clear();
+        loadTrash(c);
+        purgeExpiredTrash(c);
+        // No reutilizar el id de una nota que sigue en la papelera.
+        for (Trashed t : trash) nextId = Math.max(nextId, t.id + 1);
         JSONObject idx = Storage.loadIndex(c);
         if (idx == null) {
             Note n = new Note(nextId++, "Nota 1");
@@ -131,7 +156,9 @@ public final class Notebook {
         Storage.saveIndex(c, notes, currentId);
     }
 
-    /** Elimina una nota; devuelve la nota que debe quedar activa (o null). */
+    /** Borra una nota: en vez de borrarla va a la PAPELERA (se conserva 1 dia
+     *  y puede restaurarse). Sus archivos NO se tocan hasta que se purga.
+     *  Devuelve la nota que debe quedar activa (o null). */
     public Note remove(Context c, int id) {
         Note removed = null;
         for (int i = 0; i < notes.size(); i++) {
@@ -140,9 +167,11 @@ public final class Notebook {
                 break;
             }
         }
-        new java.io.File(c.getFilesDir(), "notas/note_" + id + ".bin").delete();
-        new java.io.File(c.getFilesDir(), "notas/note_" + id + ".json").delete(); // legacy
-        if (removed != null) Storage.deleteImageFiles(c, removed);
+        if (removed != null) {
+            trash.add(new Trashed(removed.id, removed.title,
+                    removed.background, removed.canvas, System.currentTimeMillis()));
+            saveTrash(c);
+        }
         if (currentId == id) {
             currentId = notes.isEmpty() ? -1 : notes.get(0).id;
         }
@@ -151,8 +180,88 @@ public final class Notebook {
             notes.add(n);
             currentId = n.id;
         }
-        saveAll(c);
+        Storage.saveIndex(c, notes, currentId);
         return getCurrent();
+    }
+
+    /** Devuelve una nota de la papelera a las activas (su archivo nunca se borro). */
+    public void restore(Context c, int id) {
+        int at = -1;
+        for (int i = 0; i < trash.size(); i++) {
+            if (trash.get(i).id == id) { at = i; break; }
+        }
+        if (at < 0) return;
+        Trashed t = trash.remove(at);
+        saveTrash(c);
+        Note n = new Note(t.id, t.title);
+        n.background = t.background;
+        n.canvas = t.canvas;
+        notes.add(n);
+        Storage.loadStrokes(c, n); // recarga el contenido desde el .bin conservado
+        Storage.saveIndex(c, notes, currentId);
+    }
+
+    /** Borra definitivamente una sola nota de la papelera. */
+    public void deleteTrashItem(Context c, int id) {
+        for (int i = 0; i < trash.size(); i++) {
+            if (trash.get(i).id == id) {
+                Storage.deleteNoteFiles(c, id);
+                trash.remove(i);
+                break;
+            }
+        }
+        saveTrash(c);
+    }
+
+    /** Vacía la papelera: borra definitivamente todas sus notas. */
+    public void emptyTrash(Context c) {
+        for (Trashed t : trash) Storage.deleteNoteFiles(c, t.id);
+        trash.clear();
+        saveTrash(c);
+    }
+
+    // ---------------------------------------------------------------- papelera (interna)
+
+    private void loadTrash(Context c) {
+        JSONArray arr = Storage.loadTrash(c);
+        if (arr == null) return;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            trash.add(new Trashed(o.optInt("id"), o.optString("t", "Nota"),
+                    o.optInt("bg", 0), o.optInt("cf", 0), o.optLong("at", 0)));
+        }
+    }
+
+    private void saveTrash(Context c) {
+        JSONArray arr = new JSONArray();
+        for (Trashed t : trash) {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("id", t.id);
+                o.put("t", t.title);
+                o.put("bg", t.background);
+                o.put("cf", t.canvas);
+                o.put("at", t.at);
+            } catch (Exception ignored) {
+            }
+            arr.put(o);
+        }
+        Storage.saveTrash(c, arr);
+    }
+
+    /** Borra definitivamente las notas de la papelera con mas de 1 dia. */
+    private void purgeExpiredTrash(Context c) {
+        long now = System.currentTimeMillis();
+        boolean changed = false;
+        for (int i = trash.size() - 1; i >= 0; i--) {
+            if (now - trash.get(i).at > TRASH_TTL_MS) {
+                Storage.deleteNoteFiles(c, trash.get(i).id);
+                trash.remove(i);
+                changed = true;
+            }
+        }
+        if (changed) saveTrash(c);
     }
 
     public void saveCurrent(Context c) {
