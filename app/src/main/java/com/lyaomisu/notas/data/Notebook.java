@@ -10,7 +10,8 @@ import java.util.List;
 
 /**
  * Coleccion de notas con carga/guardado en disco. La Activity y el dialogo de
- * notas hablan solo con esta clase; el formato JSON vive en {@link Storage}.
+ * notas hablan solo con esta clase; el formato de guardado vive en {@link Storage}
+ * (contenido binario compacto + indice JSON minimo).
  */
 public final class Notebook {
 
@@ -97,7 +98,8 @@ public final class Notebook {
                 break;
             }
         }
-        new java.io.File(c.getFilesDir(), "notas/note_" + id + ".json").delete();
+        new java.io.File(c.getFilesDir(), "notas/note_" + id + ".bin").delete();
+        new java.io.File(c.getFilesDir(), "notas/note_" + id + ".json").delete(); // legacy
         if (removed != null) Storage.deleteImageFiles(c, removed);
         if (currentId == id) {
             currentId = notes.isEmpty() ? -1 : notes.get(0).id;
@@ -121,7 +123,7 @@ public final class Notebook {
     private static final java.util.concurrent.ExecutorService SAVE_EXEC =
             java.util.concurrent.Executors.newSingleThreadExecutor();
 
-    /** Guarda la nota actual sin bloquear la UI (el JSON se serializa en otro hilo). */
+    /** Guarda la nota actual sin bloquear la UI (el contenido se serializa en otro hilo). */
     public void saveCurrentAsync(Context c) {
         Note n = getCurrent();
         if (n == null) return;

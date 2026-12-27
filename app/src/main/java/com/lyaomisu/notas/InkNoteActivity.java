@@ -45,6 +45,7 @@ import com.lyaomisu.notas.data.Notebook;
 import com.lyaomisu.notas.data.PageImage;
 import com.lyaomisu.notas.data.TextItem;
 import com.lyaomisu.notas.export.PdfExporter;
+import com.lyaomisu.notas.export.XojExporter;
 import com.lyaomisu.notas.ink.EditOp;
 import com.lyaomisu.notas.ink.InkView;
 import com.lyaomisu.notas.ink.PaperRenderer;
@@ -545,6 +546,8 @@ public class InkNoteActivity extends Activity
                 this::showFunctionsDialog);
         addMenuRow(card, R.drawable.ic_share, getString(R.string.action_pdf),
                 () -> onExportPdf());
+        addMenuRow(card, R.drawable.ic_share, getString(R.string.action_xoj),
+                this::onExportXoj);
         addMenuRow(card, R.drawable.ic_background, getString(R.string.paper_style),
                 this::showBackgroundDialog);
         addMenuRow(card, R.drawable.ic_moon,
@@ -2162,6 +2165,49 @@ public class InkNoteActivity extends Activity
         send.putExtra(Intent.EXTRA_STREAM, uri);
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         startActivity(Intent.createChooser(send, getString(R.string.action_pdf)));
+    }
+
+    // ---------------------------------------------------------------- XOJ
+
+    private void onExportXoj() {
+        if (inkView.isFreeCanvas()) {
+            float[] bounds = inkView.contentBounds();
+            if (bounds == null) {
+                Toast.makeText(this, R.string.xoj_error, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            XojExporter.exportFree(this, inkView.getStrokes(),
+                    new java.util.ArrayList<>(note.texts),
+                    bounds,
+                    getResources().getDisplayMetrics().density,
+                    UiKit.paper(dark), this::onXojResult);
+            return;
+        }
+        int[] range = inkView.contentPageRange();
+        XojExporter.export(this, inkView.getStrokes(),
+                new java.util.ArrayList<>(note.texts),
+                Math.round(inkView.getCanvasPageWidth()), inkView.getHeight(),
+                range[0], range[1],
+                getResources().getDisplayMetrics().density,
+                UiKit.paper(dark), this::onXojResult);
+    }
+
+    private void onXojResult(java.io.File xoj, String error) {
+        if (xoj == null) {
+            Toast.makeText(this, R.string.xoj_error, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Toast.makeText(this, R.string.xoj_done, Toast.LENGTH_SHORT).show();
+        shareXoj(xoj);
+    }
+
+    private void shareXoj(java.io.File xoj) {
+        Uri uri = Uri.parse("content://" + getPackageName() + ".share/xoj/" + xoj.getName());
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("application/octet-stream");
+        send.putExtra(Intent.EXTRA_STREAM, uri);
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivity(Intent.createChooser(send, getString(R.string.action_xoj)));
     }
 
     /** Miniatura de un fondo de papel, dibujada de verdad (sin assets). */

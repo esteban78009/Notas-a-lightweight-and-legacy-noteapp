@@ -19,6 +19,9 @@
     <string name="desc_width">Grosor del lápiz</string>
     <string name="action_mode">Modo</string>
     <string name="action_pdf">Exportar PDF</string>
+    <string name="action_xoj">Exportar Xournal</string>
+    <string name="xoj_done">Xournal exportado (.xoj)</string>
+    <string name="xoj_error">No se pudo exportar el Xournal</string>
     <string name="action_notes">Notas</string>
     <string name="action_add_page">Agregar hoja</string>
     <string name="canvas_format">Formato de página</string>

@@ -19,6 +19,9 @@
     <string name="desc_width">Pen width</string>
     <string name="action_mode">Mode</string>
     <string name="action_pdf">Export PDF</string>
+    <string name="action_xoj">Export Xournal</string>
+    <string name="xoj_done">Exported Xournal (.xoj)</string>
+    <string name="xoj_error">Could not export the Xournal</string>
     <string name="action_notes">Notes</string>
     <string name="action_add_page">Add sheet</string>
     <string name="canvas_format">Page format</string>

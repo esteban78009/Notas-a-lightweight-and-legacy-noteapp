@@ -5,28 +5,52 @@ import android.content.Context;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Persistencia minima en JSON (org.json es nativo de Android, cero
- * dependencias). Formato compacto:
- *   notes.json        {"current":id,"notes":[{"id":1,"t":"Nota 1","bg":0}]}
- *   note_<id>.json    {"s":[[color,grosor,textura,[x,y,p,...]],...],
- *                      "i":[[id,archivo,x,y,w,h],...],
- *                      "t":[{...texto...},...],
- *                      "P":[{"id":..,"p":[x0,x1,y0,y1],
- *                            "r":[rx0,rx1,ry0,ry1],"rs":1,
- *                            "a":[[id,expr,modo,color],...]},...]}
- * Las coordenadas se redondean a 2 decimales para ahorrar tamano.
+ * Persistencia de las notas. El contenido de cada nota (tinta, imagenes,
+ * texto y graficas) se guarda en un archivo BINARIO compacto (note_<id>.bin):
+ * los puntos de los trazos van como float crudos (4 bytes c/u) en lugar de
+ * texto JSON. La ganancia grande es de RAM/CPU: al guardar ya no se
+ * construye una cadena gigante ni se allocatea un objeto por numero, y al
+ * cargar no se parsea texto (se leen bytes), asi que hay menos picos de
+ * memoria, menos GC y guardado/carga mas rapidos sobre todo en notas con
+ * muchos trazos. El tamano en disco tambien baja (los puntos pasan de ~18
+ * bytes de texto a 12 bytes binarios). Cero dependencias (solo java.io).
+ *
+ * El indice de notas (notes.json: id/titulo/fondo/canvas de cada una) se
+ * mantiene en JSON por ser metadato minimo (bytes), no contenido de la nota.
+ *
+ * Formato binario note_<id>.bin (big-endian, DataOutput):
+ *   int MAGIC, int VERSION
+ *   int numTrazos;   por trazo: int color, float grosor, int textura,
+ *                    int numPuntos, float[numPuntos*3] (x,y,presion)
+ *   int numImagenes; por imagen: long id, string archivo, float x,y,w,h
+ *   int numTextos;   por texto: long id, string texto, float x,y,ancho,tam,
+ *                    int color, int fuente, int estilo
+ *   int numGraficas; por grafica: long id, float[4] plano, float[4] rango,
+ *                    boolean rangoFijo, int numFuncs,
+ *                    por funcion: long id, string expr, int modo, int color,
+ *                    float yaw, float elev, int estilo
+ * Cadenas: int numBytes (UTF-8) + bytes.
  */
 public final class Storage {
 
     private static final String DIR = "notas";
+
+    /** Firma y version del formato binario (detecta archivos danados/ajenos). */
+    private static final int MAGIC = 0x4E4F5441; // "NOTA"
+    private static final int VERSION = 1;
 
     private Storage() {}
 
@@ -65,6 +89,20 @@ public final class Storage {
             out.close();
         } catch (Exception ignored) {
         }
+    }
+
+    private static void writeString(DataOutputStream dos, String s) throws IOException {
+        byte[] b = s.getBytes(StandardCharsets.UTF_8);
+        dos.writeInt(b.length);
+        dos.write(b);
+    }
+
+    private static String readString(DataInputStream dis) throws IOException {
+        int len = dis.readInt();
+        if (len < 0) throw new IOException("cadena invalida");
+        byte[] b = new byte[len];
+        dis.readFully(b);
+        return new String(b, StandardCharsets.UTF_8);
     }
 
     // ---------------------------------------------------------------- indice
@@ -128,106 +166,171 @@ public final class Storage {
                                     List<FuncPlot> plots,
                                     int gen) {
         if (gen != GEN.get()) return; // ya hay un guardado mas reciente
-        try {
-            JSONArray arr = new JSONArray();
+        File d = dir(c);
+        File out = new File(d, "note_" + noteId + ".bin");
+        File tmp = new File(d, "note_" + noteId + ".bin.tmp");
+        try (DataOutputStream dos = new DataOutputStream(
+                new BufferedOutputStream(new FileOutputStream(tmp), 16 * 1024))) {
+            dos.writeInt(MAGIC);
+            dos.writeInt(VERSION);
+            // trazos: cabecera + puntos como float crudos (x,y,presion)
+            dos.writeInt(strokes.size());
             for (int i = 0; i < strokes.size(); i++) {
                 com.lyaomisu.notas.ink.Stroke s = strokes.get(i);
-                JSONArray flat = new JSONArray();
-                int n = s.pointCount();
-                for (int p = 0; p < n; p++) {
-                    flat.put(round2(s.x(p)));
-                    flat.put(round2(s.y(p)));
-                    flat.put(round2(s.pressure(p)));
-                }
-                JSONArray st = new JSONArray();
-                st.put(s.color);
-                st.put(round2(s.width));
-                st.put(s.texture);
-                st.put(flat);
-                arr.put(st);
+                dos.writeInt(s.color);
+                dos.writeFloat(s.width);
+                dos.writeInt(s.texture);
+                float[] pts = s.pts;
+                dos.writeInt(pts.length / 3);
+                for (int p = 0; p < pts.length; p++) dos.writeFloat(pts[p]);
             }
-            if (gen != GEN.get()) return;
-
-            JSONArray imgs = new JSONArray();
+            // imagenes
+            dos.writeInt(images.size());
             for (int i = 0; i < images.size(); i++) {
                 PageImage im = images.get(i);
-                JSONArray o = new JSONArray();
-                o.put(im.id);
-                o.put(im.file);
-                o.put(round2(im.x));
-                o.put(round2(im.y));
-                o.put(round2(im.w));
-                o.put(round2(im.h));
-                imgs.put(o);
+                dos.writeLong(im.id);
+                writeString(dos, im.file);
+                dos.writeFloat(im.x);
+                dos.writeFloat(im.y);
+                dos.writeFloat(im.w);
+                dos.writeFloat(im.h);
             }
-
-            JSONArray txts = new JSONArray();
+            // textos
+            dos.writeInt(texts.size());
             for (int i = 0; i < texts.size(); i++) {
                 TextItem t = texts.get(i);
-                JSONObject o = new JSONObject();
-                o.put("id", t.id);
-                o.put("t", t.text);
-                o.put("x", round2(t.x));
-                o.put("y", round2(t.y));
-                o.put("w", round2(t.width));
-                o.put("s", round2(t.size));
-                o.put("c", t.color);
-                o.put("f", t.font);
-                o.put("st", t.style);
-                txts.put(o);
+                dos.writeLong(t.id);
+                writeString(dos, t.text);
+                dos.writeFloat(t.x);
+                dos.writeFloat(t.y);
+                dos.writeFloat(t.width);
+                dos.writeFloat(t.size);
+                dos.writeInt(t.color);
+                dos.writeInt(t.font);
+                dos.writeInt(t.style);
             }
-
-            JSONObject root = new JSONObject();
-            root.put("s", arr);
-            if (imgs.length() > 0) root.put("i", imgs);
-            if (txts.length() > 0) root.put("t", txts);
-            // gráficas: solo se guardan las que tienen funciones
+            // graficas: solo se guardan las que tienen funciones
+            int np = 0;
             if (plots != null) {
-                JSONArray pa = new JSONArray();
+                for (int i = 0; i < plots.size(); i++) {
+                    if (!plots.get(i).funcs.isEmpty()) np++;
+                }
+            }
+            dos.writeInt(np);
+            if (plots != null) {
                 for (int i = 0; i < plots.size(); i++) {
                     FuncPlot pl = plots.get(i);
                     if (pl.funcs.isEmpty()) continue;
-                    JSONObject po = new JSONObject();
-                    po.put("id", pl.id);
-                    JSONArray fp = new JSONArray();
-                    fp.put(round2(pl.plane[0]));
-                    fp.put(round2(pl.plane[1]));
-                    fp.put(round2(pl.plane[2]));
-                    fp.put(round2(pl.plane[3]));
-                    po.put("p", fp);
-                    JSONArray fr = new JSONArray();
-                    fr.put(round2(pl.range[0]));
-                    fr.put(round2(pl.range[1]));
-                    fr.put(round2(pl.range[2]));
-                    fr.put(round2(pl.range[3]));
-                    po.put("r", fr);
-                    po.put("rs", pl.rangeSet ? 1 : 0);
-                    JSONArray fa = new JSONArray();
+                    dos.writeLong(pl.id);
+                    for (int k = 0; k < 4; k++) dos.writeFloat(pl.plane[k]);
+                    for (int k = 0; k < 4; k++) dos.writeFloat(pl.range[k]);
+                    dos.writeBoolean(pl.rangeSet);
+                    dos.writeInt(pl.funcs.size());
                     for (int k = 0; k < pl.funcs.size(); k++) {
                         FunctionItem f = pl.funcs.get(k);
-                        JSONArray one = new JSONArray();
-                        one.put(f.id);
-                        one.put(f.expr);
-                        one.put(f.mode);
-                        one.put(f.color);
-                        // vista 3D (opcional: ausente en notas antiguas)
-                        one.put(f.yaw);
-                        one.put(f.elev);
-                        one.put(f.style);
-                        fa.put(one);
+                        dos.writeLong(f.id);
+                        writeString(dos, f.expr);
+                        dos.writeInt(f.mode);
+                        dos.writeInt(f.color);
+                        dos.writeFloat(f.yaw);
+                        dos.writeFloat(f.elev);
+                        dos.writeInt(f.style);
                     }
-                    po.put("a", fa);
-                    pa.put(po);
                 }
-                if (pa.length() > 0) root.put("P", pa);
             }
-            String json = root.toString();
-            write(c, "note_" + noteId + ".json", json);
+        } catch (Exception ignored) {
+            tmp.delete();
+            return;
+        }
+        if (gen != GEN.get()) { tmp.delete(); return; } // hay uno mas reciente
+        tmp.renameTo(out); // comite atomico: queda el viejo o el nuevo, nunca a medias
+    }
+
+    public static void loadStrokes(Context c, Note note) {
+        File bin = new File(dir(c), "note_" + note.id + ".bin");
+        if (bin.exists()) {
+            loadBinary(c, note, bin);
+            return;
+        }
+        // Migracion: nota guardada en el viejo formato JSON (v0.1). Se carga,
+        // se re-graba en binario y se borra el .json viejo (no se pierde nada:
+        // el contenido queda en el .bin). Ocurre una sola vez por nota.
+        File json = new File(dir(c), "note_" + note.id + ".json");
+        if (json.exists()) {
+            loadLegacyJson(c, note);
+            saveStrokes(c, note);
+            File newBin = new File(dir(c), "note_" + note.id + ".bin");
+            if (newBin.exists()) json.delete();
+        }
+    }
+
+    private static void loadBinary(Context c, Note note, File f) {
+        try (DataInputStream dis = new DataInputStream(
+                new BufferedInputStream(new FileInputStream(f), 16 * 1024))) {
+            if (dis.readInt() != MAGIC || dis.readInt() != VERSION) return;
+            // trazos
+            int sc = dis.readInt();
+            List<com.lyaomisu.notas.ink.Stroke> loaded = new ArrayList<>();
+            for (int i = 0; i < sc; i++) {
+                int color = dis.readInt();
+                float width = dis.readFloat();
+                int texture = dis.readInt();
+                int n = dis.readInt();
+                if (n < 0) throw new IOException("puntos invalidos");
+                float[] pts = new float[n * 3];
+                for (int p = 0; p < pts.length; p++) pts[p] = dis.readFloat();
+                loaded.add(new com.lyaomisu.notas.ink.Stroke(pts, color, width, texture));
+            }
+            note.strokes.loadAll(loaded);
+            // imagenes
+            int ic = dis.readInt();
+            for (int i = 0; i < ic; i++) {
+                long id = dis.readLong();
+                String file = readString(dis);
+                float x = dis.readFloat(), y = dis.readFloat();
+                float w = dis.readFloat(), h = dis.readFloat();
+                note.images.add(new PageImage(id, file, x, y, w, h));
+            }
+            // textos
+            int tc = dis.readInt();
+            for (int i = 0; i < tc; i++) {
+                long id = dis.readLong();
+                String text = readString(dis);
+                float x = dis.readFloat(), y = dis.readFloat();
+                float width = dis.readFloat(), size = dis.readFloat();
+                int color = dis.readInt(), font = dis.readInt(), style = dis.readInt();
+                note.texts.add(new TextItem(id, text, x, y, width, size, color, font, style));
+            }
+            // graficas
+            int pc = dis.readInt();
+            for (int i = 0; i < pc; i++) {
+                FuncPlot pl = new FuncPlot();
+                pl.id = dis.readLong();
+                for (int k = 0; k < 4; k++) pl.plane[k] = dis.readFloat();
+                for (int k = 0; k < 4; k++) pl.range[k] = dis.readFloat();
+                pl.rangeSet = dis.readBoolean();
+                int fc = dis.readInt();
+                for (int k = 0; k < fc; k++) {
+                    long fid = dis.readLong();
+                    String expr = readString(dis);
+                    int mode = dis.readInt();
+                    int color = dis.readInt();
+                    float yaw = dis.readFloat();
+                    float elev = dis.readFloat();
+                    int style = dis.readInt();
+                    pl.funcs.add(new FunctionItem(fid, expr, mode, color, yaw, elev, style));
+                }
+                if (!pl.funcs.isEmpty()) note.plots.add(pl);
+            }
         } catch (Exception ignored) {
         }
     }
 
-    public static void loadStrokes(Context c, Note note) {
+    /**
+     * Formato JSON viejo (v0.1). Se usa SOLO para la migracion unica a
+     * binario (ver loadStrokes); despues de migrar ya no se invoca.
+     */
+    private static void loadLegacyJson(Context c, Note note) {
         String s = read(c, "note_" + note.id + ".json");
         if (s == null) return;
         try {
@@ -275,7 +378,7 @@ public final class Storage {
                 }
             }
 
-            // gráficas: formato nuevo "P" (lista) o viejo "f" (una sola)
+            // graficas: formato nuevo "P" (lista) o viejo "f" (una sola)
             JSONArray pa = root.optJSONArray("P");
             if (pa != null) {
                 for (int i = 0; i < pa.length(); i++) {
@@ -297,7 +400,6 @@ public final class Storage {
                         pl.range[3] = (float) fr.getDouble(3);
                         pl.rangeSet = po.optInt("rs", 0) == 1;
                     } else {
-                        // vieja sin rango: identidad con el plano, NO fijado
                         pl.range[0] = pl.plane[0];
                         pl.range[1] = pl.plane[1];
                         pl.range[2] = pl.plane[2];
@@ -370,9 +472,5 @@ public final class Storage {
             } catch (Exception ignored) {
             }
         }
-    }
-
-    private static double round2(float v) {
-        return Math.round(v * 100.0) / 100.0;
     }
 }
